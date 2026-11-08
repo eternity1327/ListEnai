@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/session.dart';
 import 'auth.dart';
+import 'local_api.dart';
 
 class ApiException implements Exception {
   const ApiException(this.message);
@@ -19,6 +20,8 @@ class ApiException implements Exception {
 
 class Api {
   static const _urlKey = 'server_url';
+  static const _offlineKey = 'offline';
+  static bool offline = true;
   static Map<String, String> get _headers => {
         if (Auth.idToken != null) 'Authorization': 'Bearer ${Auth.idToken}',
       };
@@ -32,6 +35,13 @@ class Api {
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     baseUrl = prefs.getString(_urlKey) ?? baseUrl;
+    offline = prefs.getBool(_offlineKey) ?? offline;
+  }
+
+  static Future<void> saveOffline(bool value) async {
+    offline = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_offlineKey, value);
   }
 
   static Future<void> saveUrl(String url) async {
@@ -41,13 +51,18 @@ class Api {
   }
 
   static Future<List<Session>> sessions() async {
+    if (offline) return LocalApi.sessions();
     final data = await _send(() => http.get(_uri('/sessions'), headers: _headers)) as List;
     return data.map((item) => Session.fromJson(item as Map<String, dynamic>)).toList();
   }
 
-  static Future<Session> session(int id) => _session(() => http.get(_uri('/sessions/$id'), headers: _headers));
+  static Future<Session> session(int id) => offline
+      ? LocalApi.session(id)
+      : _session(() => http.get(_uri('/sessions/$id'), headers: _headers));
 
-  static Future<Session> upload(String title, String path) => _session(
+  static Future<Session> upload(String title, String path) => offline
+      ? LocalApi.upload(title, path)
+      : _session(
         () async {
           final request = http.MultipartRequest('POST', _uri('/sessions'))
             ..headers.addAll(_headers)
@@ -58,10 +73,13 @@ class Api {
         timeout: const Duration(minutes: 10),
       );
 
-  static Future<Session> transcribe(int id) =>
-      _session(() => http.post(_uri('/sessions/$id/transcribe'), headers: _headers));
+  static Future<Session> transcribe(int id) => offline
+      ? LocalApi.transcribe(id)
+      : _session(() => http.post(_uri('/sessions/$id/transcribe'), headers: _headers));
 
-  static Future<Session> saveTranscript(int id, String transcript) => _session(
+  static Future<Session> saveTranscript(int id, String transcript) => offline
+      ? LocalApi.saveTranscript(id, transcript)
+      : _session(
         () => http.put(
           _uri('/sessions/$id/transcript'),
           headers: _jsonHeaders,
@@ -69,7 +87,9 @@ class Api {
         ),
       );
 
-  static Future<Session> generate(int id, String mode, String level) => _session(
+  static Future<Session> generate(int id, String mode, String level) => offline
+      ? LocalApi.generate(id, mode, level)
+      : _session(
         () => http.post(
           _uri('/sessions/$id/generate'),
           headers: _jsonHeaders,
@@ -78,6 +98,7 @@ class Api {
       );
 
   static Future<List<(String, String)>> questions(int id) async {
+    if (offline) return LocalApi.questions(id);
     final data = await _send(() => http.get(_uri('/sessions/$id/questions'), headers: _headers)) as List;
     return [
       for (final item in data.cast<Map<String, dynamic>>())
@@ -86,6 +107,7 @@ class Api {
   }
 
   static Future<String> ask(int id, String question) async {
+    if (offline) return LocalApi.ask(id, question);
     final data = await _send(
       () => http.post(
         _uri('/sessions/$id/ask'),
@@ -97,7 +119,9 @@ class Api {
     return (data as Map<String, dynamic>)['answer'] as String;
   }
 
-  static Future<void> delete(int id) => _send(() => http.delete(_uri('/sessions/$id'), headers: _headers));
+  static Future<void> delete(int id) => offline
+      ? LocalApi.delete(id)
+      : _send(() => http.delete(_uri('/sessions/$id'), headers: _headers));
 
   static Uri _uri(String path) => Uri.parse('$baseUrl$path');
 

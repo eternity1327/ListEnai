@@ -44,14 +44,34 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editServer() async {
-    final url = await askText(
-      context,
-      title: 'Server address',
-      initial: Api.baseUrl,
-      hint: 'http://192.168.1.10:8000',
+    final onPhone = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Run AI on'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('${Api.offline ? '✓ ' : ''}This phone (works offline)'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('${Api.offline ? '' : '✓ '}PC server'),
+          ),
+        ],
+      ),
     );
-    if (url == null || url.isEmpty) return;
-    await Api.saveUrl(url);
+    if (onPhone == null || !mounted) return;
+    if (!onPhone) {
+      final url = await askText(
+        context,
+        title: 'Server address',
+        initial: Api.baseUrl,
+        hint: 'http://192.168.1.10:8000',
+      );
+      if (url == null || url.isEmpty) return;
+      await Api.saveUrl(url);
+    }
+    await Api.saveOffline(onPhone);
     await _refresh();
   }
 
@@ -120,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             onPressed: _editServer,
             icon: const Icon(Icons.dns_outlined),
-            tooltip: 'Server address',
+            tooltip: 'Where AI runs',
           ),
           if (Auth.enabled)
             IconButton(
