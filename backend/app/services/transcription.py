@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import wave
 from functools import cache
 from pathlib import Path
@@ -15,6 +16,8 @@ BATCH_SIZE = 8
 SAMPLE_RATE = 16000
 CLOUD_MAX_BYTES = 24 * 1024 * 1024
 PIECE_BYTES = SAMPLE_RATE * 2 * 600
+MAX_PHRASE = 12
+PROMPT = "Lecture sa klase, halo ang Tagalog at English. Okay class, ang topic natin today ay data types and expressions."
 lock = Lock()
 
 
@@ -28,7 +31,7 @@ def load_model():
 
 def transcribe_local(audio_path, progress):
     with lock:
-        segments, info = load_model().transcribe(audio_path, batch_size=BATCH_SIZE)
+        segments, info = load_model().transcribe(audio_path, batch_size=BATCH_SIZE, initial_prompt=PROMPT)
         lines = []
         for segment in segments:
             lines.append(segment.text.strip())
@@ -78,7 +81,7 @@ def groq_transcribe(piece):
         "Cannot reach the speech service.",
         headers={"Authorization": f"Bearer {config.GROQ_KEY}"},
         files={"file": piece},
-        data={"model": config.GROQ_WHISPER, "response_format": "json"},
+        data={"model": config.GROQ_WHISPER, "response_format": "json", "prompt": PROMPT, "temperature": "0"},
     )
     return data["text"].strip()
 
@@ -91,7 +94,23 @@ def transcribe_cloud(audio_path, progress):
     return "\n".join(texts).strip()
 
 
+def word_key(word):
+    return re.sub(r"[^\w]", "", word.lower())
+
+
+def remove_loops(text):
+    words, keys = [], []
+    for word in text.split():
+        words.append(word)
+        keys.append(word_key(word))
+        for size in range(1, MAX_PHRASE + 1):
+            if len(keys) >= size * 3 and keys[-size:] == keys[-2 * size:-size] == keys[-3 * size:-2 * size]:
+                del words[-size:], keys[-size:]
+                break
+    return " ".join(words)
+
+
 def transcribe(audio_path, progress):
     if config.CLOUD:
-        return transcribe_cloud(audio_path, progress)
-    return transcribe_local(audio_path, progress)
+        return remove_loops(transcribe_cloud(audio_path, progress))
+    return remove_loops(transcribe_local(audio_path, progress))

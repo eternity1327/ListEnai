@@ -16,7 +16,7 @@ class RecordScreen extends StatefulWidget {
 class _RecordScreenState extends State<RecordScreen> {
   static const _config = RecordConfig(
     encoder: AudioEncoder.aacLc,
-    bitRate: 32000,
+    bitRate: 64000,
     sampleRate: 16000,
     numChannels: 1,
   );
