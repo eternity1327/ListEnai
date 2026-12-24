@@ -107,6 +107,17 @@ class Api {
     return (data as Map<String, dynamic>)['answer'] as String;
   }
 
+  static Future<void> report(int id, String reason, String content) => _send(
+        () => http.post(
+          _uri('/sessions/$id/report'),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            'reason': reason,
+            'content': content.length > 5000 ? content.substring(0, 5000) : content,
+          }),
+        ),
+      );
+
   static Future<void> delete(int id) => LocalApi.owns(id)
       ? LocalApi.delete(id)
       : _send(() => http.delete(_uri('/sessions/$id'), headers: _headers));

@@ -44,6 +44,17 @@ Future<bool> confirm(BuildContext context, String message) async {
   return result ?? false;
 }
 
+Future<void> reportContent(BuildContext context, int id, String content) async {
+  final reason = await askText(context, title: 'Report AI content', hint: 'What is wrong or offensive?');
+  if (reason == null || reason.isEmpty) return;
+  try {
+    await Api.report(id, reason, content);
+    if (context.mounted) toast(context, 'Thank you. We will review it.');
+  } catch (error) {
+    if (context.mounted) toast(context, '$error');
+  }
+}
+
 Future<void> openPrivacy() => launchUrl(Uri.parse(Api.privacyUrl), mode: LaunchMode.externalApplication);
 
 void toast(BuildContext context, String message) {

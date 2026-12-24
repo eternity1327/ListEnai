@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -254,6 +255,12 @@ class _SessionScreenState extends State<SessionScreen> {
         ],
         const SizedBox(height: 8),
         OutlinedButton(onPressed: _generate, child: const Text('Regenerate')),
+        if (!LocalApi.owns(_id))
+          TextButton.icon(
+            onPressed: () => reportContent(context, _id, jsonEncode(report)),
+            icon: const Icon(Icons.flag_outlined),
+            label: const Text('Report a problem with this content'),
+          ),
       ],
     );
   }

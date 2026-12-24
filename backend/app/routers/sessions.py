@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 
 from app import database as db
 from app.auth import current_user
-from app.schemas import AskRequest, GenerateRequest, TextSession, TranscriptUpdate
+from app.schemas import AskRequest, GenerateRequest, ReportRequest, TextSession, TranscriptUpdate
 from app.services import ai, transcription
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -89,7 +89,8 @@ def create_text_session(body: TextSession, user: str = Depends(current_user)):
 def delete_account_data(user: str = Depends(current_user)):
     for session in db.query("SELECT audio_path FROM sessions WHERE user_id = ?", (user,)):
         Path(session["audio_path"]).unlink(missing_ok=True)
-    db.execute("DELETE FROM questions WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)", (user,))
+    for table in ("questions", "reports"):
+        db.execute(f"DELETE FROM {table} WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)", (user,))
     db.execute("DELETE FROM sessions WHERE user_id = ?", (user,))
 
 
@@ -165,11 +166,22 @@ def ask_question(session_id: int, body: AskRequest, user: str = Depends(current_
     return {"answer": answer}
 
 
+@router.post("/{session_id}/report", status_code=201)
+def report_content(session_id: int, body: ReportRequest, user: str = Depends(current_user)):
+    find(session_id, user)
+    db.execute(
+        "INSERT INTO reports (session_id, reason, content, created_at) VALUES (?, ?, ?, ?)",
+        (session_id, body.reason.strip(), body.content, datetime.now().isoformat(timespec="seconds")),
+    )
+    return {"status": "received"}
+
+
 @router.delete("/{session_id}", status_code=204)
 def delete_session(session_id: int, user: str = Depends(current_user)):
     session = find_idle(session_id, user)
     Path(session["audio_path"]).unlink(missing_ok=True)
     db.execute("DELETE FROM questions WHERE session_id = ?", (session_id,))
+    db.execute("DELETE FROM reports WHERE session_id = ?", (session_id,))
     db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
 
 

@@ -18,6 +18,8 @@ PRIVACY = f"""<!doctype html>
 <li><b>Recordings</b> you choose to transcribe online. They are deleted from our server after transcription.
 If transcription fails, the recording may stay until you retry or delete the session.</li>
 <li><b>Titles, transcripts, lessons, and questions</b>, stored until you delete them.</li>
+<li><b>Reports</b> you send about AI content, with the reported text. We read them to fix problems.
+They are deleted with the session.</li>
 </ul>
 <p>Transcribing on the phone sends nothing to us. The phone downloads its speech model once from Hugging Face.</p>
 <h2>Who processes it</h2>
@@ -25,6 +27,7 @@ If transcription fails, the recording may stay until you retry or delete the ses
 and Google handles sign-in. We do not sell your data or show ads.</p>
 <h2>Recording other people</h2>
 <p>Ask your teacher or meeting members for permission before you record them.</p>
+<p>ListenAI is not for children under 13.</p>
 <h2 id="delete">Delete your data</h2>
 <p>Delete one session with the trash icon. To delete everything, open the app, tap the account icon, then
 <b>Delete my account and data</b>. This removes all your online sessions at once.</p>

@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS questions (
 )
 """
 
+REPORTS = f"""
+CREATE TABLE IF NOT EXISTS reports (
+    id {ID},
+    session_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)
+"""
+
 RESET_INTERRUPTED = """
 UPDATE sessions SET progress = NULL, status = CASE
     WHEN status = 'transcribing' THEN 'uploaded'
@@ -90,6 +100,7 @@ def init():
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     execute(SCHEMA)
     execute(QUESTIONS)
+    execute(REPORTS)
     add_column("sessions", "user_id", "TEXT")
     if not config.GOOGLE_CLIENT_ID:
         execute("UPDATE sessions SET user_id = 'local' WHERE user_id IS NULL")

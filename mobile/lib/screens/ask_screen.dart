@@ -78,6 +78,15 @@ class _AskScreenState extends State<AskScreen> {
                       for (final (question, answer) in _chat) ...[
                         _bubble(question, mine: true),
                         _bubble(answer ?? 'Thinking...', mine: false),
+                        if (answer != null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              onPressed: () => reportContent(context, widget.id, '$question\n\n$answer'),
+                              icon: const Icon(Icons.flag_outlined, size: 18),
+                              tooltip: 'Report this answer',
+                            ),
+                          ),
                       ],
                     ],
                   ),

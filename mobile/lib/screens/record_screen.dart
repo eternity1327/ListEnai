@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
@@ -25,6 +26,8 @@ class _RecordScreenState extends State<RecordScreen> {
     ),
   );
 
+  static const _permissions = MethodChannel('listenai/permissions');
+
   final _recorder = AudioRecorder();
   final _stopwatch = Stopwatch();
   Timer? _ticker;
@@ -42,6 +45,7 @@ class _RecordScreenState extends State<RecordScreen> {
       if (mounted) toast(context, 'Microphone permission is required to record.');
       return;
     }
+    await _permissions.invokeMethod<void>('askNotifications');
     final dir = await getApplicationDocumentsDirectory();
     final path = '${dir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
     await _recorder.start(_config, path: path);
