@@ -1,11 +1,12 @@
+import 'dart:io';
+
+import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
-import '../api.dart';
 import 'download.dart';
 
 const maxPhrase = 12;
-const prompt =
-    'Lecture sa klase, halo ang Tagalog at English. Okay class, ang topic natin today ay data types and expressions.';
 
 String wordKey(String word) => word.toLowerCase().replaceAll(RegExp(r'[^\w]', unicode: true), '');
 
@@ -36,20 +37,34 @@ String removeLoops(String text) {
 }
 
 class Speech {
-  static const _model = WhisperModel.small;
-  static final _whisper = WhisperController();
+  static const _modelUrl = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$_modelFile';
+  static const _modelFile = 'ggml-small-q8_0.bin';
+  static const _oldModelFile = 'ggml-small.bin';
 
   static Future<String> transcribe(String path, void Function(String) progress) async {
-    await download(_model.modelUri, await _whisper.getPath(_model), 'speech model', progress);
+    final dir = await getApplicationSupportDirectory();
+    final model = await download(Uri.parse(_modelUrl), join(dir.path, _modelFile), 'speech model', progress);
+    await _deleteIfExists(join(dir.path, _oldModelFile));
     progress('Transcribing...');
-    final result = await _whisper.transcribe(
-      model: _model,
-      audioPath: path,
-      lang: 'auto',
-      initialPrompt: prompt,
-      onProgress: (percent) => progress('Transcribing $percent%'),
-    );
-    if (result == null) throw const ApiException('The speech model could not read this audio.');
-    return removeLoops(result.transcription.text);
+    try {
+      final result = await const Whisper(model: WhisperModel.small).transcribe(
+        modelPath: model,
+        transcribeRequest: TranscribeRequest(
+          audio: path,
+          language: 'auto',
+          maxContext: 0,
+          suppressNonSpeechTokens: true,
+        ),
+        onProgress: (percent) => progress('Transcribing $percent%'),
+      );
+      return removeLoops(result.text);
+    } finally {
+      await _deleteIfExists('$path.wav');
+    }
+  }
+
+  static Future<void> _deleteIfExists(String path) async {
+    final file = File(path);
+    if (await file.exists()) await file.delete();
   }
 }

@@ -35,7 +35,7 @@ class Store {
   static Future<List<Map<String, dynamic>>> sessions() async {
     final rows = await (await db).query(
       'sessions',
-      columns: ['id', 'title', 'created_at', 'status', 'mode'],
+      columns: ['id', 'title', 'created_at', 'status'],
       orderBy: 'id DESC',
     );
     return rows.map(Map<String, dynamic>.of).toList();

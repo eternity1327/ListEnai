@@ -6,73 +6,72 @@ import 'package:flutter/material.dart';
 import '../models/session.dart';
 import '../services/api.dart';
 import '../services/auth.dart';
+import '../services/local_api.dart';
 import '../widgets/dialogs.dart';
 import 'record_screen.dart';
 import 'session_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onSignOut});
+  const HomeScreen({super.key, required this.onSignIn});
 
-  final VoidCallback onSignOut;
+  final VoidCallback onSignIn;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  List<Session> _sessions = [];
+  List<Session> _local = [];
+  List<Session> _online = [];
   String? _error;
-  bool _uploading = false;
+  bool _working = false;
+  bool _loading = Auth.signedIn;
+
+  List<Session> get _sessions =>
+      [..._local, ..._online]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
   void initState() {
     super.initState();
-    Api.load().then((_) => _refresh());
+    _refresh();
   }
 
   Future<void> _refresh() async {
+    final local = await LocalApi.sessions();
+    if (!mounted) return;
+    setState(() => _local = local);
+    if (!Auth.signedIn) return;
     try {
-      final sessions = await Api.sessions();
+      final online = await Api.sessions();
       if (!mounted) return;
       setState(() {
-        _sessions = sessions;
+        _online = online;
         _error = null;
+        _loading = false;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (!mounted) return;
+      setState(() {
+        _error = '$error';
+        _loading = false;
+      });
     }
   }
 
-  Future<void> _editServer() async {
-    final onPhone = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: const Text('Run AI on'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('${Api.offline ? '✓ ' : ''}This phone (works offline)'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('${Api.offline ? '' : '✓ '}PC server'),
-          ),
-        ],
-      ),
-    );
-    if (onPhone == null || !mounted) return;
-    if (!onPhone) {
-      final url = await askText(
-        context,
-        title: 'Server address',
-        initial: Api.baseUrl,
-        hint: 'http://192.168.1.10:8000',
-      );
-      if (url == null || url.isEmpty) return;
-      await Api.saveUrl(url);
+  Future<void> _account(String choice) async {
+    if (choice == 'privacy') return openPrivacy();
+    if (choice == 'delete') {
+      if (!await confirm(context, 'Delete your account and all your online sessions? This cannot be undone.')) return;
+      try {
+        await Api.deleteAccountData();
+        await Auth.disconnect();
+      } catch (error) {
+        if (mounted) toast(context, '$error');
+        return;
+      }
     }
-    await Api.saveOffline(onPhone);
-    await _refresh();
+    if (choice == 'sign_out') await Auth.signOut();
+    widget.onSignIn();
   }
 
   Future<void> _record() async {
@@ -94,25 +93,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _upload(String path, String suggestedTitle, {bool deleteAfter = false}) async {
     if (!mounted) return;
-    final title = await askText(context, title: 'Session title', initial: suggestedTitle);
-    if (title == null || title.isEmpty || !mounted) return;
-    setState(() => _uploading = true);
-    try {
-      final session = await Api.upload(title, path);
-      if (deleteAfter) File(path).delete().ignore();
-      if (mounted) setState(() => _uploading = false);
-      await _open(session.id);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _uploading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('$error'),
-        action: SnackBarAction(
-          label: 'Retry',
-          onPressed: () => _upload(path, title, deleteAfter: deleteAfter),
-        ),
-      ));
+    final answer = await askText(context, title: 'Session title', initial: suggestedTitle) ?? '';
+    if (!mounted || answer.isEmpty && !deleteAfter) return;
+    final title = answer.isEmpty ? suggestedTitle : answer;
+    setState(() => _working = true);
+    var session = await LocalApi.add(title, path);
+    if (deleteAfter) File(path).delete().ignore();
+    if (Auth.signedIn) {
+      try {
+        session = await Api.transcribe(session.id);
+      } catch (error) {
+        if (mounted) toast(context, 'Saved on this phone. $error');
+      }
     }
+    if (!mounted) return;
+    setState(() => _working = false);
+    await _open(session.id);
   }
 
   Future<void> _open(int id) async {
@@ -137,19 +133,22 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('ListenAI'),
         actions: [
-          IconButton(
-            onPressed: _editServer,
-            icon: const Icon(Icons.dns_outlined),
-            tooltip: 'Where AI runs',
-          ),
           if (Auth.enabled)
-            IconButton(
-              onPressed: widget.onSignOut,
-              icon: const Icon(Icons.logout),
-              tooltip: 'Sign out',
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.account_circle_outlined),
+              tooltip: 'Account',
+              onSelected: _account,
+              itemBuilder: (_) => [
+                if (Auth.signedIn) ...const [
+                  PopupMenuItem(value: 'sign_out', child: Text('Sign out')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete my account and data')),
+                ] else
+                  const PopupMenuItem(value: 'sign_in', child: Text('Sign in')),
+                const PopupMenuItem(value: 'privacy', child: Text('Privacy policy')),
+              ],
             ),
         ],
-        bottom: _uploading
+        bottom: _working || _loading
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
                 child: LinearProgressIndicator(),
@@ -164,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _uploading ? null : _record,
+                  onPressed: _working ? null : _record,
                   icon: const Icon(Icons.mic),
                   label: const Text('Record'),
                 ),
@@ -172,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _uploading ? null : _import,
+                  onPressed: _working ? null : _import,
                   icon: const Icon(Icons.upload_file),
                   label: const Text('Upload audio'),
                 ),
@@ -185,10 +184,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _body() {
-    if (_error != null) return _message(_error!);
+    if (_sessions.isEmpty && _loading) return _message('Loading your sessions...');
+    if (_sessions.isEmpty && _error != null) return _message(_error!);
     if (_sessions.isEmpty) return _message('No sessions yet. Record or upload a lecture to begin.');
     return ListView(
       children: [
+        if (_error != null)
+          ListTile(leading: const Icon(Icons.cloud_off), title: Text(_error!)),
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Text('Recent sessions'),
@@ -197,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ListTile(
             leading: const Icon(Icons.graphic_eq),
             title: Text(session.title),
-            subtitle: Text('${session.date} · ${session.statusLabel}'),
+            subtitle: Text('${session.date} · ${session.statusLabel}${LocalApi.owns(session.id) ? ' · On this phone' : ''}'),
             trailing: IconButton(
               onPressed: () => _delete(session),
               icon: const Icon(Icons.delete_outline),

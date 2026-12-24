@@ -5,9 +5,10 @@ import '../services/auth.dart';
 import '../widgets/dialogs.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.onSignedIn});
+  const SignInScreen({super.key, required this.onSignedIn, required this.onSkip});
 
   final VoidCallback onSignedIn;
+  final VoidCallback onSkip;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -54,6 +55,19 @@ class _SignInScreenState extends State<SignInScreen> {
                 icon: const Icon(Icons.login),
                 label: const Text('Sign in with Google'),
               ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _busy ? null : widget.onSkip,
+                child: const Text('Not now, transcribe on this phone only'),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'When you are signed in, recordings are sent to our server and to Groq to be turned into text '
+                'and lessons. The audio is deleted after it is transcribed.',
+                style: text.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+              TextButton(onPressed: openPrivacy, child: const Text('Privacy policy')),
             ],
           ),
         ),

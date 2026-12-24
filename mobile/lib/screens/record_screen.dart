@@ -19,6 +19,10 @@ class _RecordScreenState extends State<RecordScreen> {
     bitRate: 64000,
     sampleRate: 16000,
     numChannels: 1,
+    androidConfig: AndroidRecordConfig(
+      // ignore: deprecated_member_use
+      service: AndroidService(title: 'Recording', content: 'ListenAI is recording your lecture.'),
+    ),
   );
 
   final _recorder = AudioRecorder();
@@ -76,40 +80,50 @@ class _RecordScreenState extends State<RecordScreen> {
   Widget build(BuildContext context) {
     final idle = _state == RecordState.stop;
     final paused = _state == RecordState.pause;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Record')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_elapsed, style: Theme.of(context).textTheme.displayMedium),
-            const SizedBox(height: 8),
-            Text(idle ? 'Ready' : paused ? 'Paused' : 'Recording'),
-            const SizedBox(height: 32),
-            if (idle)
-              FilledButton.icon(
-                onPressed: _start,
-                icon: const Icon(Icons.mic),
-                label: const Text('Start'),
-              )
-            else
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _togglePause,
-                    icon: Icon(paused ? Icons.play_arrow : Icons.pause),
-                    label: Text(paused ? 'Resume' : 'Pause'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    onPressed: _stop,
-                    icon: const Icon(Icons.stop),
-                    label: const Text('Stop & save'),
-                  ),
-                ],
-              ),
-          ],
+    return PopScope(
+      canPop: idle,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) toast(context, 'Still recording. Tap "Stop & save" first.');
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Record')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_elapsed, style: Theme.of(context).textTheme.displayMedium),
+              const SizedBox(height: 8),
+              Text(idle
+                  ? 'Ready'
+                  : paused
+                      ? 'Paused'
+                      : 'Recording'),
+              const SizedBox(height: 32),
+              if (idle)
+                FilledButton.icon(
+                  onPressed: _start,
+                  icon: const Icon(Icons.mic),
+                  label: const Text('Start'),
+                )
+              else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _togglePause,
+                      icon: Icon(paused ? Icons.play_arrow : Icons.pause),
+                      label: Text(paused ? 'Resume' : 'Pause'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: _stop,
+                      icon: const Icon(Icons.stop),
+                      label: const Text('Stop & save'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );

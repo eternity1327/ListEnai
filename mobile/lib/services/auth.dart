@@ -33,4 +33,9 @@ class Auth {
     await _google.signOut();
     user = null;
   }
+
+  static Future<void> disconnect() async {
+    await _google.disconnect();
+    user = null;
+  }
 }

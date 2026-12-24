@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../models/question.dart';
 import '../models/session.dart';
 import '../services/api.dart';
+import '../services/auth.dart';
+import '../services/local_api.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/generate_sheet.dart';
 import '../widgets/report_view.dart';
@@ -25,10 +27,12 @@ class _SessionScreenState extends State<SessionScreen> {
   static const _pollEvery = Duration(seconds: 3);
 
   final _transcript = TextEditingController();
+  late int _id = widget.id;
   Session? _session;
   String? _loadError;
   Timer? _poll;
   bool _edited = false;
+  bool _sending = false;
 
   @override
   void initState() {
@@ -45,7 +49,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
   Future<void> _refresh() async {
     try {
-      _show(await Api.session(widget.id));
+      _show(await Api.session(_id));
     } catch (error) {
       if (!mounted) return;
       if (_session == null) {
@@ -63,35 +67,44 @@ class _SessionScreenState extends State<SessionScreen> {
     _poll?.cancel();
     if (session.isBusy) _poll = Timer(_pollEvery, _refresh);
     setState(() {
+      _id = session.id;
       _session = session;
       _loadError = null;
     });
   }
 
   Future<bool> _run(Future<Session> action) async {
+    setState(() => _sending = true);
     try {
       _show(await action);
       return true;
     } catch (error) {
       if (mounted) toast(context, '$error');
       return false;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<bool> _saveTranscript() async {
-    final saved = await _run(Api.saveTranscript(widget.id, _transcript.text));
+    final saved = await _run(Api.saveTranscript(_id, _transcript.text));
     if (saved && mounted) setState(() => _edited = false);
     return saved;
   }
 
   Future<void> _generate() async {
+    if (!Auth.signedIn) {
+      toast(context, 'Lessons need the internet. Sign in from the account icon on the home screen.');
+      return;
+    }
     final options = await showModalBottomSheet<(String, String)>(
       context: context,
       builder: (_) => const GenerateSheet(),
     );
     if (options == null) return;
     if (_edited && !await _saveTranscript()) return;
-    await _run(Api.generate(widget.id, options.$1, options.$2));
+    if (LocalApi.owns(_id) && !await _run(Api.goOnline(_id))) return;
+    await _run(Api.generate(_id, options.$1, options.$2));
   }
 
   void _openQuiz(List<Question> questions) => _push(QuizScreen(questions: questions));
@@ -110,9 +123,9 @@ class _SessionScreenState extends State<SessionScreen> {
       appBar: AppBar(
         title: Text(session?.title ?? 'Session'),
         actions: [
-          if (session?.transcript != null)
+          if (session?.transcript != null && !LocalApi.owns(_id))
             IconButton(
-              onPressed: () => _push(AskScreen(id: widget.id)),
+              onPressed: () => _push(AskScreen(id: _id)),
               icon: const Icon(Icons.question_answer_outlined),
               tooltip: 'Ask the lecture',
             ),
@@ -130,6 +143,9 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   Widget _content(Session session) {
+    if (_sending) {
+      return _center(const [CircularProgressIndicator(), SizedBox(height: 16), Text('Sending...')]);
+    }
     if (session.isBusy) {
       return _center([
         const CircularProgressIndicator(),
@@ -143,11 +159,17 @@ class _SessionScreenState extends State<SessionScreen> {
       return _center([
         const Text('Turn this recording into text first.'),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => _run(Api.transcribe(widget.id)),
-          icon: const Icon(Icons.subtitles),
-          label: const Text('Transcribe'),
-        ),
+        if (Auth.signedIn)
+          FilledButton.icon(
+            onPressed: () => _run(Api.transcribe(_id)),
+            icon: const Icon(Icons.subtitles),
+            label: const Text('Transcribe online'),
+          ),
+        if (LocalApi.owns(_id))
+          TextButton(
+            onPressed: () => _run(LocalApi.transcribe(_id)),
+            child: const Text('Transcribe on this phone (slower, less accurate)'),
+          ),
       ]);
     }
     return DefaultTabController(

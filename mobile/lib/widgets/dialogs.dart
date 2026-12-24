@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/api.dart';
 
 Future<String?> askText(
   BuildContext context, {
@@ -40,6 +43,8 @@ Future<bool> confirm(BuildContext context, String message) async {
   );
   return result ?? false;
 }
+
+Future<void> openPrivacy() => launchUrl(Uri.parse(Api.privacyUrl), mode: LaunchMode.externalApplication);
 
 void toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));

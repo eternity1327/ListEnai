@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File start.ps1
 
 Add `-Cloud` to use Groq instead of the laptop (needs the `GROQ_API_KEY` user variable).
 
-This links the phone over USB (`adb reverse`) and starts the server. In the app, use `http://127.0.0.1:8000` over USB, or `http://YOUR-PC-IP:8000` over Wi-Fi (allow TCP port 8000 in Windows Firewall).
+This links the phone over USB (`adb reverse`) and starts the server. The app uses `http://127.0.0.1:8000` unless you build it with `--dart-define=SERVER_URL=...`. Plain `http` only works in debug builds.
 
 ## 2. Run the app (phone connected by USB)
 
@@ -60,7 +60,9 @@ flutter run
 
 `flutter create .` only adds the missing Android files; it keeps the included code and `AndroidManifest.xml` (mic, internet permissions).
 
-In the app, tap the server icon and enter `http://YOUR-PC-IP:8000`. Phone and PC must be on the same Wi-Fi.
+For Wi-Fi instead of USB, run `flutter run --dart-define=SERVER_URL=http://YOUR-PC-IP:8000`.
+
+Without internet, the app can still record and transcribe on the phone (264 MB model, downloaded once). Lessons, quizzes, and Ask need the server.
 
 ## 3. How to use
 
@@ -111,7 +113,7 @@ Transcribe and generate run in the background; the app polls the session status.
 4. Build the app:
 
 ```powershell
-flutter build apk --dart-define=SERVER_URL=https://YOUR-SERVICE.onrender.com --dart-define=GOOGLE_CLIENT_ID=YOUR-WEB-CLIENT-ID
+flutter build apk --dart-define-from-file=release.json
 ```
 
 - The free server sleeps after 15 minutes idle; the first request takes about a minute.
@@ -131,4 +133,4 @@ flutter build apk --dart-define=SERVER_URL=https://YOUR-SERVICE.onrender.com --d
 
 ## Before the Play Store
 
-Host the backend online with HTTPS, add user authentication, and remove `android:usesCleartextTraffic="true"`.
+Set `CONTACT_EMAIL` on the server; it appears in the privacy policy at `/privacy`.

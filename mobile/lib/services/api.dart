@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/session.dart';
 import 'auth.dart';
@@ -19,65 +18,45 @@ class ApiException implements Exception {
 }
 
 class Api {
-  static const _urlKey = 'server_url';
-  static const _offlineKey = 'offline';
-  static bool offline = true;
+  static const _baseUrl = String.fromEnvironment('SERVER_URL', defaultValue: 'http://127.0.0.1:8000');
+  static const _wait = Duration(seconds: 90);
+  static const privacyUrl = '$_baseUrl/privacy';
+
   static Map<String, String> get _headers => {
         if (Auth.idToken != null) 'Authorization': 'Bearer ${Auth.idToken}',
       };
   static Map<String, String> get _jsonHeaders => {..._headers, 'Content-Type': 'application/json'};
-  static const _wait = Duration(seconds: 90);
-  static String baseUrl = const String.fromEnvironment(
-    'SERVER_URL',
-    defaultValue: 'http://192.168.1.62:8000',
-  );
-
-  static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    baseUrl = prefs.getString(_urlKey) ?? baseUrl;
-    offline = prefs.getBool(_offlineKey) ?? offline;
-  }
-
-  static Future<void> saveOffline(bool value) async {
-    offline = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_offlineKey, value);
-  }
-
-  static Future<void> saveUrl(String url) async {
-    baseUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_urlKey, baseUrl);
-  }
 
   static Future<List<Session>> sessions() async {
-    if (offline) return LocalApi.sessions();
     final data = await _send(() => http.get(_uri('/sessions'), headers: _headers)) as List;
     return data.map((item) => Session.fromJson(item as Map<String, dynamic>)).toList();
   }
 
-  static Future<Session> session(int id) => offline
+  static Future<Session> session(int id) => LocalApi.owns(id)
       ? LocalApi.session(id)
       : _session(() => http.get(_uri('/sessions/$id'), headers: _headers));
 
-  static Future<Session> upload(String title, String path) => offline
-      ? LocalApi.upload(title, path)
-      : _session(
-        () async {
-          final request = http.MultipartRequest('POST', _uri('/sessions'))
-            ..headers.addAll(_headers)
-            ..fields['title'] = title
-            ..files.add(await http.MultipartFile.fromPath('file', path));
-          return http.Response.fromStream(await request.send());
-        },
-        timeout: const Duration(minutes: 10),
-      );
+  static Future<Session> transcribe(int id) async {
+    if (!LocalApi.owns(id)) {
+      return _session(() => http.post(_uri('/sessions/$id/transcribe'), headers: _headers));
+    }
+    final title = (await LocalApi.session(id)).title;
+    final path = await LocalApi.audioPath(id);
+    final online = await _session(
+      () async {
+        final request = http.MultipartRequest('POST', _uri('/sessions'))
+          ..headers.addAll(_headers)
+          ..fields['title'] = title
+          ..files.add(await http.MultipartFile.fromPath('file', path));
+        return http.Response.fromStream(await request.send());
+      },
+      timeout: const Duration(minutes: 10),
+    );
+    await LocalApi.delete(id);
+    return online;
+  }
 
-  static Future<Session> transcribe(int id) => offline
-      ? LocalApi.transcribe(id)
-      : _session(() => http.post(_uri('/sessions/$id/transcribe'), headers: _headers));
-
-  static Future<Session> saveTranscript(int id, String transcript) => offline
+  static Future<Session> saveTranscript(int id, String transcript) => LocalApi.owns(id)
       ? LocalApi.saveTranscript(id, transcript)
       : _session(
         () => http.put(
@@ -87,9 +66,20 @@ class Api {
         ),
       );
 
-  static Future<Session> generate(int id, String mode, String level) => offline
-      ? LocalApi.generate(id, mode, level)
-      : _session(
+  static Future<Session> goOnline(int id) async {
+    final session = await LocalApi.session(id);
+    final online = await _session(
+      () => http.post(
+        _uri('/sessions/text'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'title': session.title, 'transcript': session.transcript}),
+      ),
+    );
+    await LocalApi.delete(id);
+    return online;
+  }
+
+  static Future<Session> generate(int id, String mode, String level) => _session(
         () => http.post(
           _uri('/sessions/$id/generate'),
           headers: _jsonHeaders,
@@ -98,7 +88,6 @@ class Api {
       );
 
   static Future<List<(String, String)>> questions(int id) async {
-    if (offline) return LocalApi.questions(id);
     final data = await _send(() => http.get(_uri('/sessions/$id/questions'), headers: _headers)) as List;
     return [
       for (final item in data.cast<Map<String, dynamic>>())
@@ -107,7 +96,6 @@ class Api {
   }
 
   static Future<String> ask(int id, String question) async {
-    if (offline) return LocalApi.ask(id, question);
     final data = await _send(
       () => http.post(
         _uri('/sessions/$id/ask'),
@@ -119,11 +107,13 @@ class Api {
     return (data as Map<String, dynamic>)['answer'] as String;
   }
 
-  static Future<void> delete(int id) => offline
+  static Future<void> delete(int id) => LocalApi.owns(id)
       ? LocalApi.delete(id)
       : _send(() => http.delete(_uri('/sessions/$id'), headers: _headers));
 
-  static Uri _uri(String path) => Uri.parse('$baseUrl$path');
+  static Future<void> deleteAccountData() => _send(() => http.delete(_uri('/sessions'), headers: _headers));
+
+  static Uri _uri(String path) => Uri.parse('$_baseUrl$path');
 
   static Future<Session> _session(
     Future<http.Response> Function() request, {
@@ -157,11 +147,11 @@ class Api {
     try {
       return await request().timeout(timeout);
     } on SocketException {
-      throw ApiException('Cannot reach the ListenAI server at $baseUrl.');
+      throw const ApiException('No connection to ListenAI. Check your internet and try again.');
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } on http.ClientException {
-      throw ApiException('Cannot reach the ListenAI server at $baseUrl.');
+      throw const ApiException('No connection to ListenAI. Check your internet and try again.');
     }
   }
 
