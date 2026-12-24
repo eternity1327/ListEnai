@@ -7,6 +7,11 @@ class TranscriptUpdate(BaseModel):
     transcript: str = Field(min_length=1)
 
 
+class TextSession(BaseModel):
+    title: str = Field(min_length=1)
+    transcript: str = Field(min_length=1)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 

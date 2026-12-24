@@ -10,6 +10,7 @@ WHISPER_SIZE = os.getenv("LISTENAI_WHISPER", "base")
 CHUNK_WORDS = int(os.getenv("LISTENAI_CHUNK_WORDS", 2500 if CLOUD else 4000))
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 
 GROQ_URL = "https://api.groq.com/openai/v1"
 GROQ_KEY = os.getenv("GROQ_API_KEY", "")

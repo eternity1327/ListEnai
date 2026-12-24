@@ -81,7 +81,7 @@ def groq_transcribe(piece):
         "Cannot reach the speech service.",
         headers={"Authorization": f"Bearer {config.GROQ_KEY}"},
         files={"file": piece},
-        data={"model": config.GROQ_WHISPER, "response_format": "json", "prompt": PROMPT, "temperature": "0"},
+        data={"model": config.GROQ_WHISPER, "response_format": "json", "temperature": "0"},
     )
     return data["text"].strip()
 

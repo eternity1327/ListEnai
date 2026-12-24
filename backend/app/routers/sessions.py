@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 
 from app import database as db
 from app.auth import current_user
-from app.schemas import AskRequest, GenerateRequest, TranscriptUpdate
+from app.schemas import AskRequest, GenerateRequest, TextSession, TranscriptUpdate
 from app.services import ai, transcription
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 AUDIO_TYPES = {".m4a", ".mp3", ".wav", ".aac", ".ogg", ".opus", ".flac", ".webm", ".mp4"}
 MAX_BYTES = 300 * 1024 * 1024
 BUSY = {"transcribing", "generating"}
+NO_AUDIO = str(db.AUDIO_DIR / "none")
 
 
 def find(session_id, user):
@@ -72,6 +73,24 @@ def create_session(
         (user, title.strip(), created_at, str(path)),
     )
     return start_transcription(session_id, tasks, user)
+
+
+@router.post("/text", status_code=201)
+def create_text_session(body: TextSession, user: str = Depends(current_user)):
+    session_id = db.insert(
+        "INSERT INTO sessions (user_id, title, created_at, audio_path, status, transcript) "
+        "VALUES (?, ?, ?, ?, 'transcribed', ?)",
+        (user, body.title.strip(), datetime.now().isoformat(timespec="seconds"), NO_AUDIO, body.transcript.strip()),
+    )
+    return find(session_id, user)
+
+
+@router.delete("", status_code=204)
+def delete_account_data(user: str = Depends(current_user)):
+    for session in db.query("SELECT audio_path FROM sessions WHERE user_id = ?", (user,)):
+        Path(session["audio_path"]).unlink(missing_ok=True)
+    db.execute("DELETE FROM questions WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)", (user,))
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user,))
 
 
 @router.get("/{session_id}")
